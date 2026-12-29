@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     raw_dir: str = ""          # 留空则用 data/raw
     db_url: str = "sqlite:///qinghe.db"
     dt_hours: float = 6.0
+    schedule_hours: float = 0.0  # 定时起报间隔（小时），0 表示禁用
 
 
 settings = Settings()

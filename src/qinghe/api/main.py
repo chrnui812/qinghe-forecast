@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,7 +42,26 @@ async def lifespan(app: FastAPI):
                     print(f"[auto-import] 已自动导入 {imported} 场洪水: {raw_dir}")
         except Exception as exc:  # 自动导入失败不阻断启动，可手动导入
             print(f"[auto-import] 自动导入失败（可在 Web 界面手动导入）: {exc}")
+
+    # 定时起报（M2）：间隔由 QINGHE_SCHEDULE_HOURS 配置，0 表示禁用
+    stop_event = asyncio.Event()
+    schedule_task = None
+    if settings.schedule_hours > 0:
+        from ..services import scheduler
+        schedule_task = asyncio.create_task(
+            scheduler.scheduled_loop(app.state, settings.schedule_hours, stop_event)
+        )
+
     yield
+
+    # 关闭时停止定时起报
+    if schedule_task is not None:
+        stop_event.set()
+        schedule_task.cancel()
+        try:
+            await schedule_task
+        except (asyncio.CancelledError, Exception):
+            pass
 
 
 def create_app() -> FastAPI:
