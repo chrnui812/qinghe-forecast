@@ -85,7 +85,7 @@
 
     <div id="pane-data" class="pane" style="display:none">
       <div class="card"><h2>UC1 数据入库</h2>
-        <div class="row"><input type="text" id="data-src" placeholder="数据包目录(如 data/sample)" style="min-width:260px" /><button class="btn" onclick="importData()">导入</button></div>
+        <div class="row"><input type="text" id="data-src" value="data/raw" placeholder="数据包目录(默认 data/raw)" style="min-width:260px" /><button class="btn" onclick="importData()">导入</button></div>
         <div id="events-table"></div></div>
     </div>
 
@@ -134,7 +134,7 @@
     async function loadProducts(){ try{ const ps=await api("/api/products"); document.getElementById("products-table").innerHTML=`<table><tr><th>预报ID</th><th>场次</th><th>洪峰(m³/s)</th><th>峰现时段</th><th>签发</th></tr>`+ps.map(p=>`<tr><td>${p.forecast_id}</td><td>${p.event_id}</td><td>${p.peak_flow}</td><td>${p.peak_time_step}</td><td><button class="btn gray" onclick="issue('${p.forecast_id}')">签发</button></td></tr>`).join("")+`</table>`; }catch(e){toast(e.message);} }
     async function issue(id){ try{ await api(`/api/products/${id}/issue`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewer:"值班员",remark:""})}); toast("已签发"); loadProducts(); }catch(e){toast(e.message);} }
 
-    async function importData(){ let src=document.getElementById("data-src").value; if(!src)src="data/sample"; try{ const r=await api("/api/data/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_dir:src})}); toast(`已导入 ${r.imported} 场洪水`); loadEvents(); loadPlans(); }catch(e){toast(e.message);} }
+    async function importData(){ let src=document.getElementById("data-src").value; if(!src)src="data/raw"; try{ const r=await api("/api/data/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_dir:src})}); toast(`已导入 ${r.imported} 场洪水`); loadEvents(); loadPlans(); }catch(e){toast(e.message);} }
 
     async function loadAlerts(){ try{ const rs=await api("/api/results"); const alerts=rs.filter(r=>r.status==="issued").length; }catch(e){} }
     async function loadAudit(){ try{ const ls=await api("/api/audit"); document.getElementById("audit-table").innerHTML=`<table><tr><th>实体</th><th>ID</th><th>动作</th><th>时间</th></tr>`+ls.map(l=>`<tr><td>${l.entity_type}</td><td>${l.entity_id}</td><td>${l.action}</td><td>${(l.created_at||"").slice(0,19)}</td></tr>`).join("")+`</table>`; }catch(e){toast(e.message);} }

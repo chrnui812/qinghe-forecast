@@ -9,26 +9,24 @@ from ...data.loader import load_data_package
 from ...data.quality import quality_control
 from ...db import repository as repo
 from ...db.models import FloodEventRecord
-from ..deps import get_app_state, get_db
+from ..deps import get_db
 from ..schemas import EventBrief, ImportDataRequest
 
 router = APIRouter(prefix="/api/data", tags=["UC1 数据入库"])
 
 
-@router.post("/import")
-def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(get_db)):
-    """加载官方数据包并入库（质控后）。"""
-    try:
-        pkg = load_data_package(req.source_dir)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"数据包加载失败: {exc}")
+def apply_basin_state(state, pkg) -> None:
+    """把流域信息写入 app.state。"""
+    state.area_km2 = pkg.basin.area_km2
+    state.dt_hours = pkg.basin.dt_hours
+    state.warning_level = pkg.basin.warning_level
+    state.guarantee_level = pkg.basin.guarantee_level
+    state.scenarios = [s.model_dump() for s in pkg.scenarios]
 
-    request.app.state.area_km2 = pkg.basin.area_km2
-    request.app.state.dt_hours = pkg.basin.dt_hours
-    request.app.state.warning_level = pkg.basin.warning_level
-    request.app.state.guarantee_level = pkg.basin.guarantee_level
-    request.app.state.scenarios = [s.model_dump() for s in pkg.scenarios]
 
+def import_package(db: Session, source_dir: str):
+    """加载数据包并入库（质控后）。返回 (pkg, imported_count, qc_summary)。"""
+    pkg = load_data_package(source_dir)
     imported = 0
     qc_summary = []
     for ev in pkg.events:
@@ -57,6 +55,18 @@ def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(
 
     repo.add_audit(db, "data", "package", "import", {"events": imported})
     db.commit()
+    return pkg, imported, qc_summary
+
+
+@router.post("/import")
+def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(get_db)):
+    """加载官方数据包并入库（质控后）。"""
+    try:
+        pkg, imported, qc_summary = import_package(db, req.source_dir)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"数据包加载失败: {exc}")
+
+    apply_basin_state(request.app.state, pkg)
     return {
         "imported": imported,
         "basin": {"name": pkg.basin.name, "area_km2": pkg.basin.area_km2,

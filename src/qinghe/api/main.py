@@ -27,10 +27,20 @@ async def lifespan(app: FastAPI):
     app.state.guarantee_level = None
     app.state.scenarios = []
 
-    # 若 raw 目录存在官方数据包，记录默认导入目录
+    # 自动导入：raw 目录存在官方数据包且数据库为空时，启动即入库
     raw_dir = Path(settings.raw_dir)
     if (raw_dir / "events_index.csv").exists():
-        app.state.default_source = str(raw_dir)
+        from ..db import repository as repo
+        from ..db.database import get_session
+        from .routers.data import apply_basin_state, import_package
+        try:
+            with get_session() as db:
+                if not repo.list_events(db):
+                    pkg, imported, _ = import_package(db, str(raw_dir))
+                    apply_basin_state(app.state, pkg)
+                    print(f"[auto-import] 已自动导入 {imported} 场洪水: {raw_dir}")
+        except Exception as exc:  # 自动导入失败不阻断启动，可手动导入
+            print(f"[auto-import] 自动导入失败（可在 Web 界面手动导入）: {exc}")
     yield
 
 
