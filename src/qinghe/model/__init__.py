@@ -1,13 +1,7 @@
-"""新安江模型引擎。"""
+"""新安江模型引擎（对齐官方 v2 口径）。"""
 
 from .parameters import XAJParams, CALIBRATION_BOUNDS, CALIBRATION_DEFAULTS
-from .xaj import (
-    XinAnJiang,
-    XAJState,
-    ForecastResult,
-    DEFAULT_WARMUP,
-    default_initial_state,
-)
+from .xaj import XinAnJiang, XAJState, ForecastResult
 
 __all__ = [
     "XAJParams",
@@ -16,6 +10,4 @@ __all__ = [
     "XinAnJiang",
     "XAJState",
     "ForecastResult",
-    "DEFAULT_WARMUP",
-    "default_initial_state",
 ]

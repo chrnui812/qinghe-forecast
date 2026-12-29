@@ -18,7 +18,7 @@ def _now() -> datetime:
 def save_event(session: Session, rec: FloodEventRecord) -> FloodEventRecord:
     existing = session.scalar(select(FloodEventRecord).where(FloodEventRecord.event_id == rec.event_id))
     if existing:
-        for k in ("start_time", "area_km2", "P", "E0", "Q", "qc_report"):
+        for k in ("purpose", "start_time", "area_km2", "P", "EM", "Q", "stations", "state0", "qc_report"):
             setattr(existing, k, getattr(rec, k))
         session.add(existing)
         return existing

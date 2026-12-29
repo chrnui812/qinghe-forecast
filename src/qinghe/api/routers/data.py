@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/data", tags=["UC1 数据入库"])
 
 @router.post("/import")
 def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(get_db)):
-    """加载数据包并入库（质控后）。"""
+    """加载官方数据包并入库（质控后）。"""
     try:
         pkg = load_data_package(req.source_dir)
     except Exception as exc:
@@ -26,6 +26,8 @@ def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(
     request.app.state.area_km2 = pkg.basin.area_km2
     request.app.state.dt_hours = pkg.basin.dt_hours
     request.app.state.warning_level = pkg.basin.warning_level
+    request.app.state.guarantee_level = pkg.basin.guarantee_level
+    request.app.state.scenarios = [s.model_dump() for s in pkg.scenarios]
 
     imported = 0
     qc_summary = []
@@ -33,11 +35,12 @@ def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(
         cleaned, report = quality_control(ev)
         rec = FloodEventRecord(
             event_id=ev.event_id,
+            purpose=ev.purpose,
             start_time=ev.start_time,
             area_km2=pkg.basin.area_km2,
-            P=ev.P,
-            E0=ev.E0,
-            Q=ev.Q,
+            P=ev.P, EM=ev.EM, Q=ev.Q,
+            stations=ev.stations or None,
+            state0=ev.state0 or None,
             qc_report={
                 "n_total": report.n_total,
                 "n_missing": report.n_missing,
@@ -48,20 +51,28 @@ def import_data(req: ImportDataRequest, request: Request, db: Session = Depends(
         repo.save_event(db, rec)
         imported += 1
         qc_summary.append({
-            "event_id": ev.event_id,
-            "length": ev.length,
-            "qc_report": rec.qc_report,
+            "event_id": ev.event_id, "purpose": ev.purpose,
+            "length": ev.length, "qc_report": rec.qc_report,
         })
 
     repo.add_audit(db, "data", "package", "import", {"events": imported})
     db.commit()
-    return {"imported": imported, "basin": pkg.basin.model_dump(), "events": qc_summary}
+    return {
+        "imported": imported,
+        "basin": {"name": pkg.basin.name, "area_km2": pkg.basin.area_km2,
+                  "dt_hours": pkg.basin.dt_hours,
+                  "warning_level": pkg.basin.warning_level,
+                  "guarantee_level": pkg.basin.guarantee_level},
+        "scenarios": len(pkg.scenarios),
+        "events": qc_summary,
+    }
 
 
 @router.get("/events", response_model=list[EventBrief])
 def list_events(db: Session = Depends(get_db)):
     recs = repo.list_events(db)
-    return [EventBrief(event_id=r.event_id, length=len(r.P or []), qc_report=r.qc_report) for r in recs]
+    return [EventBrief(event_id=r.event_id, purpose=r.purpose,
+                       length=len(r.P or []), qc_report=r.qc_report) for r in recs]
 
 
 @router.get("/events/{event_id}")
@@ -70,11 +81,8 @@ def get_event(event_id: str, db: Session = Depends(get_db)):
     if not rec:
         raise HTTPException(status_code=404, detail="场次不存在")
     return {
-        "event_id": rec.event_id,
-        "start_time": rec.start_time,
-        "area_km2": rec.area_km2,
-        "P": rec.P,
-        "E0": rec.E0,
-        "Q": rec.Q,
-        "qc_report": rec.qc_report,
+        "event_id": rec.event_id, "purpose": rec.purpose,
+        "start_time": rec.start_time, "area_km2": rec.area_km2,
+        "P": rec.P, "EM": rec.EM, "Q": rec.Q,
+        "state0": rec.state0, "qc_report": rec.qc_report,
     }

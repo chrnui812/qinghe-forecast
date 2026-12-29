@@ -5,27 +5,29 @@ from __future__ import annotations
 import numpy as np
 
 from qinghe.calibration.calibrator import Calibrator, sensitivity_analysis
-from qinghe.data.synthetic import TRUE_PARAMS
+from qinghe.model import XAJParams
 
 
-def test_calibration_recovers_high_nse(synthetic_events):
-    events, basin = synthetic_events
-    cal = Calibrator(basin_area_km2=basin["area_km2"])
-    best, metrics = cal.calibrate(events[:3], max_evals=400, seed=0)
+def test_calibration_reaches_first_grade(data_package):
+    """率定 event1~3，检验 event4，DC 应达甲级（≥0.90）。"""
+    area, dt = data_package.basin.area_km2, data_package.basin.dt_hours
+    calib = [e for e in data_package.events if e.purpose != "检验"]
+    valid = [e for e in data_package.events if e.purpose == "检验"]
+
+    cal = Calibrator(basin_area_km2=area, dt_hours=dt)
+    best, metrics = cal.calibrate(calib, init_params=XAJParams(), max_evals=600, seed=0)
+
     mean_nse = float(np.mean([m.nse for m in metrics.values()]))
-    assert mean_nse > 0.8, f"率定 NSE 过低: {mean_nse}"
+    assert mean_nse > 0.9, f"率定 DC 均值过低: {mean_nse}"
+
+    for ev in valid:
+        m = cal.run_event(ev, best).metrics
+        assert m.nse > 0.90, f"检验场 {ev.event_id} DC={m.nse:.4f} 未达甲级"
 
 
-def test_sensitivity_analysis_runs(synthetic_events):
-    events, basin = synthetic_events
-    sens = sensitivity_analysis(events[:2], TRUE_PARAMS, basin["area_km2"], frac=0.1)
-    assert len(sens) > 0
-    # 所有敏感性应为非负
+def test_sensitivity_analysis_runs(data_package):
+    area, dt = data_package.basin.area_km2, data_package.basin.dt_hours
+    calib = [e for e in data_package.events if e.purpose != "检验"]
+    sens = sensitivity_analysis(calib, XAJParams(), area, dt_hours=dt, frac=0.1)
+    assert len(sens) == 16
     assert all(v >= 0 for v in sens.values())
-
-
-def test_metrics_vs_true_params(synthetic_events):
-    events, basin = synthetic_events
-    cal = Calibrator(basin_area_km2=basin["area_km2"])
-    res = cal.run_event(events[0], TRUE_PARAMS)
-    assert res.metrics.nse > 0.9

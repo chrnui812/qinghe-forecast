@@ -21,16 +21,16 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db(settings.db_url)
-    app.state.area_km2 = 1240.0
+    app.state.area_km2 = 2000.0
     app.state.dt_hours = settings.dt_hours
     app.state.warning_level = None
+    app.state.guarantee_level = None
+    app.state.scenarios = []
 
-    # 若 raw 目录为空且有示例数据，则自动导入示例，保证开箱即用
+    # 若 raw 目录存在官方数据包，记录默认导入目录
     raw_dir = Path(settings.raw_dir)
-    if not (raw_dir / "basin.json").exists():
-        sample_dir = Path(settings.data_dir) / "sample"
-        if (sample_dir / "basin.json").exists():
-            app.state.default_source = str(sample_dir)
+    if (raw_dir / "events_index.csv").exists():
+        app.state.default_source = str(raw_dir)
     yield
 
 

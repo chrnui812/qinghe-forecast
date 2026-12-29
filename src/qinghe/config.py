@@ -14,8 +14,7 @@ class Settings(BaseSettings):
     data_dir: str = str(Path(__file__).resolve().parents[2] / "data")
     raw_dir: str = ""          # 留空则用 data/raw
     db_url: str = "sqlite:///qinghe.db"
-    dt_hours: float = 1.0
-    default_warmup: int = 24
+    dt_hours: float = 6.0
 
 
 settings = Settings()

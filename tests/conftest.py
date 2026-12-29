@@ -9,12 +9,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from qinghe.data.schema import FloodEvent  # noqa: E402
-from qinghe.data.synthetic import generate_events  # noqa: E402
+from qinghe.data.loader import load_data_package  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="session")
-def synthetic_events() -> list[FloodEvent]:
-    """固定种子的合成洪水场次。"""
-    events, basin = generate_events(n_calib=4, n_valid=1, seed=42)
-    return [FloodEvent(**e) for e in events], basin
+def data_package():
+    """官方数据包（data/raw）。"""
+    return load_data_package(ROOT / "data" / "raw")

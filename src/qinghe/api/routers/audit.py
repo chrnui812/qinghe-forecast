@@ -39,9 +39,9 @@ def replay(forecast_id: str, request: Request, db: Session = Depends(get_db)):
     if not ev:
         raise HTTPException(status_code=404, detail="场次数据不存在")
 
-    area = getattr(request.app.state, "area_km2", 1240.0)
-    dt = getattr(request.app.state, "dt_hours", 1.0)
-    q = replay_forecast(rec, ev.P, ev.E0, area, dt_hours=dt)
+    area = getattr(request.app.state, "area_km2", 2000.0)
+    dt = getattr(request.app.state, "dt_hours", 6.0)
+    q = replay_forecast(rec, ev.P, ev.EM, area, dt_hours=dt)
 
     original = np.asarray(rec.output_Q, dtype=float)
     diff = float(np.max(np.abs(q - original))) if original.size == q.size else np.nan

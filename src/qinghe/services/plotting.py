@@ -26,7 +26,7 @@ def plot_hydrograph(
     obs_Q: np.ndarray | list | None = None,
     ensemble: dict | None = None,
     title: str = "洪水过程线",
-    dt_hours: float = 1.0,
+    dt_hours: float = 6.0,
     out_path: str | Path | None = None,
 ) -> Path | None:
     """绘制过程线对比图（可叠加实测与集合预报置信区间）。

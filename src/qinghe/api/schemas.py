@@ -14,6 +14,7 @@ class ImportDataRequest(BaseModel):
 
 class EventBrief(BaseModel):
     event_id: str
+    purpose: str = "率定"
     length: int
     qc_report: Optional[dict] = None
 

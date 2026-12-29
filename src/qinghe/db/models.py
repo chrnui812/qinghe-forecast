@@ -21,11 +21,14 @@ class FloodEventRecord(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     event_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    purpose: Mapped[str] = mapped_column(String(16), default="率定")
     start_time: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    area_km2: Mapped[float] = mapped_column(Float, default=1.0)
+    area_km2: Mapped[float] = mapped_column(Float, default=2000.0)
     P: Mapped[list] = mapped_column(JSON)
-    E0: Mapped[list] = mapped_column(JSON)
+    EM: Mapped[list] = mapped_column(JSON)
     Q: Mapped[list] = mapped_column(JSON)
+    stations: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    state0: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     qc_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

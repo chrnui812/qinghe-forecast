@@ -1,56 +1,52 @@
-"""新安江（三水源）模型参数定义与率定边界。
+"""新安江（三水源，v2）模型参数定义与率定边界。
 
-参数采用"蓄满产流 + 三层蒸散发 + 自由水蓄水库水源划分 +
-纳希单位线/线性水库汇流"的标准结构。除注明外，单位均为 mm 或无量纲，
-时间步长为 1 小时（可配置）。
+对齐官方教学数据包口径：16 个参数，地表/壤中/地下三水源均为线性水库，
+出口流量经马斯京根河道演算。时段长 Δt=6h，流域面积 F=2000 km²。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict, replace
+from dataclasses import dataclass, asdict, replace
 
 
 @dataclass
 class XAJParams:
-    """新安江模型参数集。
+    """新安江模型参数集（16 个）。
 
-    字段含义：
-    - K   : 蒸散发折算系数（EP = K * E0）
+    - K   : 蒸发皿折算系数（EP = K * EM）
     - WUM : 上层张力水容量 (mm)
     - WLM : 下层张力水容量 (mm)
     - WDM : 深层张力水容量 (mm)
-    - C   : 深层蒸散发折算系数
-    - B   : 张力水蓄水容量曲线指数
-    - IM  : 不透水面积比例
+    - C   : 深层蒸散发系数
+    - B   : 蓄水容量曲线指数
+    - IM  : 不透水面积比
     - SM  : 自由水蓄水容量 (mm)
     - EX  : 自由水蓄水容量曲线指数
-    - KI  : 壤中流出流系数（对自由水蓄量的比例/时段）
-    - KG  : 地下水出流系数（对自由水蓄量的比例/时段）
+    - KI  : 壤中流出流系数
+    - KG  : 地下径流出流系数
+    - CS  : 地表径流消退系数（线性水库）
     - CI  : 壤中流消退系数（线性水库）
-    - CG  : 地下水消退系数（线性水库）
-    - N   : 纳希单位线水库数
-    - NK  : 纳希单位线滞时（时段数，K = NK / N）
-    - KE  : 马斯京根河道汇流滞时（时段，0 表示不做河道汇流）
-    - XE  : 马斯京根权重系数
+    - CG  : 地下径流消退系数（线性水库）
+    - KE  : 马斯京根河段传播时间 (h)
+    - X   : 马斯京根楔蓄权重 (0~0.5)
     """
 
-    K: float = 1.0
-    WUM: float = 20.0
-    WLM: float = 80.0
-    WDM: float = 40.0
-    C: float = 0.16
-    B: float = 0.3
-    IM: float = 0.01
-    SM: float = 30.0
+    K: float = 0.75
+    WUM: float = 15.0
+    WLM: float = 70.0
+    WDM: float = 25.0
+    C: float = 0.2
+    B: float = 0.5
+    IM: float = 0.02
+    SM: float = 35.0
     EX: float = 1.5
-    KI: float = 0.30
-    KG: float = 0.35
-    CI: float = 0.85
-    CG: float = 0.99
-    N: float = 2.0
-    NK: float = 3.0
-    KE: float = 0.0
-    XE: float = 0.3
+    KI: float = 0.35
+    KG: float = 0.1
+    CS: float = 0.55
+    CI: float = 0.5
+    CG: float = 0.95
+    KE: float = 6.0
+    X: float = 0.3
 
     @property
     def WM(self) -> float:
@@ -61,60 +57,49 @@ class XAJParams:
         return [getattr(self, n) for n in names]
 
     def to_dict(self) -> dict[str, float]:
-        return asdict(self)
+        return {k: float(v) for k, v in asdict(self).items()}
 
     def copy(self) -> "XAJParams":
         return replace(self)
 
     def clip(self) -> "XAJParams":
-        """将参数裁剪到物理合法区间。"""
-        b = CALIBRATION_BOUNDS
-        for name, (lo, hi) in b.items():
+        """将参数裁剪到官方参考范围。"""
+        for name, (lo, hi) in CALIBRATION_BOUNDS.items():
             setattr(self, name, float(min(max(getattr(self, name), lo), hi)))
-        self.WUM = max(self.WUM, 1.0)
-        self.WLM = max(self.WLM, 1.0)
+        self.WUM = max(self.WUM, 0.1)
+        self.WLM = max(self.WLM, 0.1)
         self.WDM = max(self.WDM, 0.0)
         self.SM = max(self.SM, 0.1)
-        # 自由水出流系数之和不能超过 1（避免负蓄量）
-        if self.KI + self.KG > 0.95:
-            s = self.KI + self.KG
-            self.KI *= 0.95 / s
-            self.KG *= 0.95 / s
-        self.N = max(self.N, 0.5)
-        self.NK = max(self.NK, 0.5)
+        self.CS = min(max(self.CS, 0.0), 0.999)
+        self.CI = min(max(self.CI, 0.0), 0.999)
+        self.CG = min(max(self.CG, 0.0), 0.999)
         return self
 
 
-# 率定参数及搜索边界（用于 SCE-UA / DE 优化）
+# 率定参数及搜索边界（官方参考范围，params_initial.csv）
 CALIBRATION_BOUNDS: dict[str, tuple[float, float]] = {
-    "K": (0.5, 1.5),
-    "WUM": (5.0, 30.0),
-    "WLM": (60.0, 120.0),
-    "C": (0.05, 0.25),
+    "K": (0.7, 1.1),
+    "WUM": (10.0, 25.0),
+    "WLM": (50.0, 90.0),
+    "WDM": (10.0, 40.0),
+    "C": (0.1, 0.2),
     "B": (0.1, 0.5),
-    "SM": (10.0, 60.0),
+    "IM": (0.0, 0.05),
+    "SM": (15.0, 40.0),
     "EX": (0.5, 2.0),
-    "KI": (0.0, 0.6),
-    "KG": (0.0, 0.6),
-    "CI": (0.5, 0.95),
-    "CG": (0.95, 0.999),
-    "N": (1.0, 5.0),
-    "NK": (1.0, 15.0),
+    "KI": (0.1, 0.4),
+    "KG": (0.05, 0.25),
+    "CS": (0.4, 0.8),
+    "CI": (0.5, 0.9),
+    "CG": (0.9, 0.99),
+    "KE": (6.0, 18.0),
+    "X": (0.0, 0.4),
 }
 
-# 率定参数的默认取值（作为优化初始点）
+# 率定参数默认取值（参数初值，作为优化起点）
 CALIBRATION_DEFAULTS: dict[str, float] = {
-    "K": 1.0,
-    "WUM": 20.0,
-    "WLM": 80.0,
-    "C": 0.16,
-    "B": 0.3,
-    "SM": 30.0,
-    "EX": 1.5,
-    "KI": 0.30,
-    "KG": 0.35,
-    "CI": 0.85,
-    "CG": 0.99,
-    "N": 2.0,
-    "NK": 3.0,
+    "K": 0.75, "WUM": 15.0, "WLM": 70.0, "WDM": 25.0,
+    "C": 0.2, "B": 0.5, "IM": 0.02, "SM": 35.0, "EX": 1.5,
+    "KI": 0.35, "KG": 0.1, "CS": 0.55, "CI": 0.5, "CG": 0.95,
+    "KE": 6.0, "X": 0.3,
 }

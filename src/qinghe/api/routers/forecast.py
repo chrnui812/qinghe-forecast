@@ -6,7 +6,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ...data.schema import FloodEvent
+from ...data.schema import FloodEvent, Scenario
 from ...db import repository as repo
 from ...model import XAJParams
 from ...services.forecast import ForecastService
@@ -22,24 +22,23 @@ def _load_event(db: Session, event_id: str) -> FloodEvent:
     if not rec:
         raise HTTPException(status_code=404, detail=f"场次 {event_id} 不存在，请先导入数据")
     return FloodEvent(
-        event_id=rec.event_id,
+        event_id=rec.event_id, purpose=rec.purpose,
         start_time=rec.start_time,
-        P=rec.P,
-        E0=rec.E0,
-        Q=rec.Q,
+        P=rec.P, EM=rec.EM, Q=rec.Q,
+        stations=rec.stations or {}, state0=rec.state0 or {},
     )
 
 
 @router.post("", response_model=ForecastResponse)
 def run_forecast(req: ForecastRequest, request: Request, db: Session = Depends(get_db)):
     state = request.app.state
-    area = getattr(state, "area_km2", 1240.0)
-    dt = getattr(state, "dt_hours", 1.0)
+    area = getattr(state, "area_km2", 2000.0)
+    dt = getattr(state, "dt_hours", 6.0)
     warning = req.warning_level if req.warning_level is not None else getattr(state, "warning_level", None)
+    guarantee = getattr(state, "guarantee_level", None)
 
     event = _load_event(db, req.event_id)
 
-    # 方案参数：指定 plan_id 或使用当前激活方案或默认参数
     params = XAJParams()
     plan_id = req.plan_id
     plan_version = None
@@ -58,8 +57,11 @@ def run_forecast(req: ForecastRequest, request: Request, db: Session = Depends(g
             plan_version = active.version
         params = get_active_params(db)
 
+    scenarios = [Scenario(**s) for s in getattr(state, "scenarios", [])]
+
     svc = ForecastService(area_km2=area, dt_hours=dt, do_ensemble=req.do_ensemble)
-    out = svc.execute(event, params, warning_level=warning)
+    out = svc.execute(event, params, warning_level=warning, guarantee_level=guarantee,
+                      scenarios=scenarios)
     rec = svc.persist(db, out, plan_id=plan_id, plan_version=plan_version)
     db.commit()
 

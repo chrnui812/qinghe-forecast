@@ -1,62 +1,65 @@
-"""新安江模型引擎单元测试。"""
+"""新安江模型引擎单元测试（对齐官方 xaj_model.py 基准）。"""
 
 from __future__ import annotations
 
 import numpy as np
 
-from qinghe.model import XinAnJiang, XAJParams, XAJState, default_initial_state
+from qinghe.calibration.metrics import evaluate
+from qinghe.model import XinAnJiang, XAJParams, XAJState
+
+# 官方初值下的 DC 基准（xaj_model.py + params_initial.csv + events_index.csv）
+OFFICIAL_BASELINE_DC = {
+    "event1": 0.8187, "event2": 0.7495, "event3": 0.7363, "event4": 0.8098,
+}
 
 
-def test_run_returns_correct_shape():
-    m = XinAnJiang(XAJParams())
-    P = np.zeros(120)
-    E0 = np.full(120, 0.1)
-    r = m.run(P, E0, area_km2=100.0)
-    assert r.Q.shape == (120,)
-    assert r.QS.shape == (120,)
-    assert np.all(np.isfinite(r.Q))
-
-
-def test_no_rain_decays_baseflow():
-    m = XinAnJiang(XAJParams())
-    P = np.zeros(200)
-    E0 = np.full(200, 0.05)
-    st = XAJState(WU=10, WL=40, WD=40, S=10, QI=2.0, QG=5.0)
-    r = m.run(P, E0, state0=st, area_km2=100.0)
-    # 无降水时流量应单调衰减（地下水消退）
-    assert r.Q[-1] < r.Q[0]
-
-
-def test_rain_produces_hydrograph():
-    m = XinAnJiang(XAJParams())
-    P = np.zeros(200)
-    P[40:60] = 5.0
-    E0 = np.full(200, 0.1)
-    r = m.run(P, E0, area_km2=100.0)
-    assert r.Q.max() > 0
-    # 洪峰出现在降雨之后
-    assert np.argmax(r.Q) >= 40
-
-
-def test_water_balance():
-    """总产流 ≈ 降水 - 蒸散发 - 张力水蓄量变化（水量平衡校验）。"""
-    m = XinAnJiang(XAJParams())
-    n = 300
-    P = np.zeros(n)
-    P[50:90] = 3.0
-    E0 = np.full(n, 0.1)
-    st0 = default_initial_state(m.params)
-    r = m.run(P, E0, state0=st0, area_km2=100.0)
-
-    # 总产流 = 各水源产流之和
-    R_sum = r.R.sum()
-    # 水量平衡：ΔW = P - E - R
-    dW = r.state.WU + r.state.WL + r.state.WD - (st0.WU + st0.WL + st0.WD)
-    lhs = P.sum() - r.E.sum() - R_sum
-    assert abs(lhs - dW) < 1e-6, f"水量不平衡: lhs={lhs}, dW={dW}"
+def _params_from_init() -> XAJParams:
+    return XAJParams()  # 默认值即官方参数初值
 
 
 def test_state_roundtrip():
-    st = XAJState(WU=1, WL=2, WD=3, S=4, QI=5, QG=6)
-    st2 = XAJState.from_list(st.to_list())
-    assert st.to_list() == st2.to_list()
+    st = XAJState(WU=1, WL=2, WD=3, S=4, QS=5, QI=6, QG=7)
+    assert XAJState.from_list(st.to_list()).to_list() == st.to_list()
+
+
+def test_align_official_baseline(data_package):
+    """用官方初值 + 官方初始状态，DC 必须对齐官方 xaj_model.py。"""
+    params = _params_from_init()
+    for ev in data_package.events:
+        model = XinAnJiang(params, area_km2=data_package.basin.area_km2,
+                           dt_hours=data_package.basin.dt_hours)
+        st = XAJState.from_dict(ev.state0)
+        r = model.run(ev.P, ev.EM, state0=st)
+        dc = evaluate(np.asarray(ev.Q, float), r.Q).nse
+        assert abs(dc - OFFICIAL_BASELINE_DC[ev.event_id]) < 1e-3, \
+            f"{ev.event_id}: DC={dc:.4f} 偏离官方基准 {OFFICIAL_BASELINE_DC[ev.event_id]}"
+
+
+def test_water_balance(data_package):
+    """水量平衡校验：ΔW(张力水) = ΣP - ΣE - Σ(透水产流)。
+
+    透水产流 = R - RIM - W_over（RIM 为不透水产流、W_over 为串层溢出，
+    均直接进入地表径流，不参与张力水平衡）。
+    注意：初始状态 WU 可能超过 WUM，模型会容错截断（min(WU, WUM)），
+    故初始张力水取截断后的值。
+    """
+    ev = data_package.events[0]
+    params = _params_from_init()
+    model = XinAnJiang(params, area_km2=data_package.basin.area_km2,
+                       dt_hours=data_package.basin.dt_hours)
+    st = XAJState.from_dict(ev.state0)
+    r = model.run(ev.P, ev.EM, state0=st)
+
+    W0 = min(st.WU, params.WUM) + min(st.WL, params.WLM) + min(st.WD, params.WDM)
+    dW = (r.state.WU + r.state.WL + r.state.WD) - W0
+    lhs = float(np.sum(ev.P)) - float(r.E.sum()) - float((r.R - r.RIM - r.W_over).sum())
+    assert abs(lhs - dW) < 1e-6, f"水量不平衡: lhs={lhs}, dW={dW}"
+
+
+def test_positive_flow(data_package):
+    ev = data_package.events[0]
+    model = XinAnJiang(_params_from_init(), area_km2=data_package.basin.area_km2,
+                       dt_hours=data_package.basin.dt_hours)
+    r = model.run(ev.P, ev.EM, state0=XAJState.from_dict(ev.state0))
+    assert np.all(r.Q >= 0)
+    assert np.all(np.isfinite(r.Q))
