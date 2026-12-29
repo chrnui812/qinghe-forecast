@@ -51,6 +51,15 @@ def main() -> None:
     for eid, m in cal_metrics.items():
         print(f"  {eid}: DC={m.nse:.4f} RMSE={m.rmse:.3f} 水量误差={m.volume_error:.2f}%")
 
+    # 率定场过程线对比图
+    for ev in calib_events:
+        r = cal.run_event(ev, best)
+        plot_hydrograph(
+            r.sim_Q, obs_Q=r.obs_Q,
+            title=f"率定场 {ev.event_id} 过程线对比 (DC={r.metrics.nse:.3f})",
+            dt_hours=dt, out_path=out_dir / f"{ev.event_id}_hydrograph.png",
+        )
+
     # 检验场
     print("\n=== 检验场 ===")
     valid_report = {}
