@@ -1,0 +1,14 @@
+services:
+  qinghe-forecast:
+    build: .
+    container_name: qinghe-forecast
+    ports:
+      - "8000:8000"
+    environment:
+      QINGHE_DB_URL: "sqlite:////app/data/qinghe.db"
+      QINGHE_DATA_DIR: "/app/data"
+      QINGHE_RAW_DIR: "/app/data/raw"
+    volumes:
+      # 挂载数据目录：把真实数据包放到宿主 data/raw 即可
+      - ./data:/app/data
+    restart: unless-stopped

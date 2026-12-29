@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>青河流域洪水预报工作台</title>
+  <style>
+    :root { --blue:#1f6feb; --bg:#f5f7fa; --card:#fff; --border:#e3e8ef; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"Microsoft YaHei",system-ui,sans-serif; background:var(--bg); color:#1f2937; }
+    header { background:#0b1f3a; color:#fff; padding:14px 24px; display:flex; align-items:center; gap:12px; }
+    header h1 { font-size:18px; margin:0; font-weight:600; }
+    header .sub { font-size:12px; opacity:.7; }
+    nav { display:flex; gap:4px; padding:0 24px; background:#0b1f3a; }
+    nav button { background:transparent; border:none; color:#cbd5e1; padding:10px 16px; cursor:pointer; font-size:14px; border-bottom:2px solid transparent; }
+    nav button.active { color:#fff; border-bottom-color:var(--blue); }
+    main { max-width:1100px; margin:20px auto; padding:0 20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:18px; margin-bottom:18px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+    .card h2 { font-size:15px; margin:0 0 14px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    button.btn { background:var(--blue); color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
+    button.btn:hover { opacity:.9; }
+    button.btn.gray { background:#64748b; }
+    select, input[type=text], input[type=number] { padding:8px; border:1px solid var(--border); border-radius:6px; font-size:14px; min-width:160px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+    th { color:#64748b; font-weight:600; }
+    .tag { padding:2px 8px; border-radius:10px; font-size:12px; }
+    .tag.info { background:#e0f2fe; color:#0369a1; }
+    .tag.warning { background:#fef3c7; color:#b45309; }
+    .tag.critical { background:#fee2e2; color:#b91c1c; }
+    .tag.ok { background:#dcfce7; color:#15803d; }
+    .muted { color:#64748b; font-size:12px; }
+    .metric { display:inline-block; margin-right:18px; }
+    .metric b { font-size:18px; color:#0b1f3a; }
+    img.plot { width:100%; border-radius:8px; border:1px solid var(--border); }
+    #toast { position:fixed; bottom:20px; right:20px; background:#111827; color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:.3s; font-size:13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>青河流域洪水预报工作台</h1>
+    <span class="sub">新安江模型 · 领域软件工程大作业</span>
+  </header>
+  <nav>
+    <button class="active" data-tab="forecast">执行预报</button>
+    <button data-tab="results">结果查询</button>
+    <button data-tab="plans">方案管理</button>
+    <button data-tab="products">产品签发</button>
+    <button data-tab="data">数据入库</button>
+    <button data-tab="audit">留痕记录</button>
+  </nav>
+  <main>
+    <div id="pane-forecast" class="pane">
+      <div class="card">
+        <h2>UC2 执行预报</h2>
+        <div class="row">
+          <select id="f-event"></select>
+          <select id="f-plan"><option value="">默认方案</option></select>
+          <label class="muted">预警阈值(m³/s)<input type="number" id="f-warn" style="width:110px;min-width:110px" /></label>
+          <button class="btn" onclick="runForecast()">运行预报</button>
+        </div>
+        <div id="forecast-result" style="margin-top:14px"></div>
+      </div>
+      <div class="card">
+        <h2>预警消息</h2>
+        <div id="alerts"></div>
+      </div>
+    </div>
+
+    <div id="pane-results" class="pane" style="display:none">
+      <div class="card"><h2>UC3 结果查询</h2><div class="row"><button class="btn gray" onclick="loadResults()">刷新</button></div>
+        <div id="results-table"></div></div>
+    </div>
+
+    <div id="pane-plans" class="pane" style="display:none">
+      <div class="card"><h2>UC5 方案管理</h2>
+        <div class="row"><input type="text" id="plan-name" placeholder="方案名" /><input type="text" id="plan-desc" placeholder="描述(可选)" /><button class="btn" onclick="createPlan()">新建方案</button></div>
+        <div id="plans-table"></div></div>
+    </div>
+
+    <div id="pane-products" class="pane" style="display:none">
+      <div class="card"><h2>UC4 产品签发</h2><div id="products-table"></div></div>
+    </div>
+
+    <div id="pane-data" class="pane" style="display:none">
+      <div class="card"><h2>UC1 数据入库</h2>
+        <div class="row"><input type="text" id="data-src" placeholder="数据包目录(如 data/sample)" style="min-width:260px" /><button class="btn" onclick="importData()">导入</button></div>
+        <div id="events-table"></div></div>
+    </div>
+
+    <div id="pane-audit" class="pane" style="display:none">
+      <div class="card"><h2>M5 留痕记录</h2><button class="btn gray" onclick="loadAudit()">刷新</button><div id="audit-table"></div></div>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script>
+    const API = "";
+    function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.style.opacity=1; setTimeout(()=>t.style.opacity=0, 2500); }
+    async function api(path, opts){ const r=await fetch(API+path, opts); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||r.statusText); return d; }
+
+    // Tab 切换
+    document.querySelectorAll("nav button").forEach(b=>{
+      b.onclick=()=>{ document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active")); b.classList.add("active");
+        document.querySelectorAll(".pane").forEach(p=>p.style.display="none"); document.getElementById("pane-"+b.dataset.tab).style.display="block";
+        if(b.dataset.tab==="results")loadResults(); if(b.dataset.tab==="plans")loadPlans();
+        if(b.dataset.tab==="products")loadProducts(); if(b.dataset.tab==="data")loadEvents(); if(b.dataset.tab==="audit")loadAudit(); };
+    });
+
+    async function loadEvents(){ try{ const evs=await api("/api/data/events"); const sel=document.getElementById("f-event"); sel.innerHTML=evs.map(e=>`<option value="${e.event_id}">${e.event_id}</option>`).join("");
+      document.getElementById("events-table").innerHTML=`<table><tr><th>场次</th><th>长度</th><th>质控</th></tr>`+evs.map(e=>`<tr><td>${e.event_id}</td><td>${e.length}</td><td>${e.qc_report?`缺测${e.qc_report.n_missing}/异常${e.qc_report.n_anomaly}`:"-"}</td></tr>`).join("")+`</table>`; }catch(e){ toast(e.message); } }
+
+    async function loadPlans(){ try{ const ps=await api("/api/plans"); const sel=document.getElementById("f-plan"); sel.innerHTML=`<option value="">默认方案</option>`+ps.map(p=>`<option value="${p.id}">${p.name} v${p.version}</option>`).join("");
+      document.getElementById("plans-table").innerHTML=`<table><tr><th>ID</th><th>名称</th><th>版本</th><th>状态</th><th>操作</th></tr>`+ps.map(p=>`<tr><td>${p.id}</td><td>${p.name}</td><td>v${p.version}</td><td>${p.is_active?'<span class="tag ok">激活</span>':'<span class="tag info">停用</span>'}</td><td><button class="btn" onclick="activatePlan(${p.id})">激活</button> <button class="btn gray" onclick="deletePlan(${p.id})">删除</button></td></tr>`).join("")+`</table>`; }catch(e){ toast(e.message); } }
+
+    async function createPlan(){ const name=document.getElementById("plan-name").value; const desc=document.getElementById("plan-desc").value; if(!name){toast("请输入方案名");return;} try{ await api("/api/plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,description:desc})}); toast("方案已创建"); loadPlans(); }catch(e){toast(e.message);} }
+    async function activatePlan(id){ try{ await api(`/api/plans/${id}/activate`,{method:"POST"}); toast("已激活"); loadPlans(); }catch(e){toast(e.message);} }
+    async function deletePlan(id){ try{ await api(`/api/plans/${id}`,{method:"DELETE"}); toast("已删除"); loadPlans(); }catch(e){toast(e.message);} }
+
+    async function runForecast(){ const event_id=document.getElementById("f-event").value; const plan_id=document.getElementById("f-plan").value; const warning=document.getElementById("f-warn").value;
+      if(!event_id){toast("请先导入数据");return;}
+      const body={event_id, do_ensemble:true}; if(plan_id)body.plan_id=+plan_id; if(warning)body.warning_level=+warning;
+      try{ const r=await api("/api/forecasts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const m=r.metrics||{}; const a=r.alert||{};
+        document.getElementById("forecast-result").innerHTML=
+          `<div class="row"><span class="metric">NSE <b>${m.NSE??"-"}</b></span><span class="metric">RMSE <b>${m.RMSE??"-"}</b></span><span class="metric">水量误差 <b>${m.VolumeError??"-"}%</b></span>`+
+          `<span class="metric">${a.triggered?`<span class="tag ${a.level}">${a.level} 洪峰${a.peak_value}</span>`:'<span class="tag ok">未超警</span>'}</span></div>`+
+          `<p class="muted">${a.message||""}</p><img class="plot" src="/api/results/forecasts/${r.forecast_id}/hydrograph.png" onerror="this.style.display='none'" />`;
+        loadAlerts(); }catch(e){toast(e.message);} }
+
+    async function loadResults(){ try{ const rs=await api("/api/results"); document.getElementById("results-table").innerHTML=`<table><tr><th>预报ID</th><th>场次</th><th>方案</th><th>状态</th><th>NSE</th><th>时间</th><th>过程线</th></tr>`+rs.map(r=>`<tr><td>${r.forecast_id}</td><td>${r.event_id}</td><td>v${r.plan_version??"-"}</td><td>${r.status}</td><td>${r.metrics?.NSE??"-"}</td><td>${(r.created_at||"").slice(0,19)}</td><td><a href="/api/results/forecasts/${r.forecast_id}/hydrograph.png" target="_blank">查看</a></td></tr>`).join("")+`</table>`; }catch(e){toast(e.message);} }
+
+    async function loadProducts(){ try{ const ps=await api("/api/products"); document.getElementById("products-table").innerHTML=`<table><tr><th>预报ID</th><th>场次</th><th>洪峰(m³/s)</th><th>峰现时段</th><th>签发</th></tr>`+ps.map(p=>`<tr><td>${p.forecast_id}</td><td>${p.event_id}</td><td>${p.peak_flow}</td><td>${p.peak_time_step}</td><td><button class="btn gray" onclick="issue('${p.forecast_id}')">签发</button></td></tr>`).join("")+`</table>`; }catch(e){toast(e.message);} }
+    async function issue(id){ try{ await api(`/api/products/${id}/issue`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewer:"值班员",remark:""})}); toast("已签发"); loadProducts(); }catch(e){toast(e.message);} }
+
+    async function importData(){ let src=document.getElementById("data-src").value; if(!src)src="data/sample"; try{ const r=await api("/api/data/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_dir:src})}); toast(`已导入 ${r.imported} 场洪水`); loadEvents(); loadPlans(); }catch(e){toast(e.message);} }
+
+    async function loadAlerts(){ try{ const rs=await api("/api/results"); const alerts=rs.filter(r=>r.status==="issued").length; }catch(e){} }
+    async function loadAudit(){ try{ const ls=await api("/api/audit"); document.getElementById("audit-table").innerHTML=`<table><tr><th>实体</th><th>ID</th><th>动作</th><th>时间</th></tr>`+ls.map(l=>`<tr><td>${l.entity_type}</td><td>${l.entity_id}</td><td>${l.action}</td><td>${(l.created_at||"").slice(0,19)}</td></tr>`).join("")+`</table>`; }catch(e){toast(e.message);} }
+
+    loadEvents(); loadPlans(); loadAlerts();
+  </script>
+</body>
+</html>

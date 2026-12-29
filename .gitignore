@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# 测试与覆盖率
+.pytest_cache/
+.coverage
+htmlcov/
+.coverage.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# 数据（真实数据包不入库，仅保留示例）
+data/raw/*
+!data/raw/.gitkeep
+data/golden/*.db
+*.db
+*.sqlite3
+
+# 运行时产物
+logs/
+*.log
+outputs/
+*.png.tmp
+
+# 系统
+.DS_Store
+Thumbs.db
